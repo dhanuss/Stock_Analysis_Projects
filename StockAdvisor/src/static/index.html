@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stock Momentum Analyzer</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 24px; background: #fafafa; color: #1a1a1a; }
+        h1 { margin-bottom: 0; }
+        #meta { margin: 12px 0 24px; font-size: 0.95rem; }
+        #status-bar { margin-bottom: 12px; font-weight: bold; }
+        table { width: 100%; border-collapse: collapse; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+        th, td { border: 1px solid #e5e5e5; padding: 8px 10px; text-align: left; vertical-align: top; }
+        th { background-color: #f2f2f2; position: sticky; top: 0; z-index: 2; }
+        td.numeric { text-align: right; }
+        td.headlines, td.reasons { font-size: 0.9rem; }
+        td.headlines a { color: #1f4e79; text-decoration: none; }
+        td.headlines a:hover { text-decoration: underline; }
+        .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 0.75rem; background: #eef3ff; color: #1f4e79; }
+        @media (max-width: 1024px) {
+            table { font-size: 0.9rem; }
+            th, td { padding: 6px 8px; }
+        }
+    </style>
+</head>
+<body>
+    <h1>Top Momentum Candidates</h1>
+    <div id="status-bar" style="margin-bottom: 12px; font-weight: bold;"></div>
+    <div id="meta">Loading...</div>
+    <table id="stock-table">
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>Ticker</th>
+                <th>Price</th>
+                <th>Entry</th>
+                <th>Exit</th>
+                <th>Stop Loss</th>
+                <th>Composite</th>
+                <th>Headlines</th>
+                <th>Reasons</th>
+            </tr>
+        </thead>
+        <tbody>
+        </tbody>
+    </table>
+
+    <script>
+        const tableBody = document.querySelector('#stock-table tbody');
+        const metaDiv = document.getElementById('meta');
+
+        function formatNumber(value, digits = 0) {
+            if (value === null || value === undefined || Number.isNaN(value)) {
+                return 'N/A';
+            }
+            return Number(value).toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: digits });
+        }
+
+        function formatPrice(value) {
+            if (value === null || value === undefined || Number.isNaN(value)) {
+                return 'N/A';
+            }
+            return `${Number(value).toFixed(2)}`;
+        }
+
+        function renderMeta(metadata) {
+            if (!metadata) {
+                metaDiv.textContent = 'No metadata available.';
+                return;
+            }
+            const { total_analyzed, eligible, returned, last_updated, market_status } = metadata;
+            metaDiv.innerHTML = `Universe: <strong>${total_analyzed ?? 'N/A'}</strong> &middot; Eligible: <strong>${eligible ?? 'N/A'}</strong> &middot; Displaying: <strong>${returned ?? 'N/A'}</strong> &middot; Market: <span class="badge">${market_status ?? 'unknown'}</span> &middot; Updated: ${last_updated ?? 'N/A'}`;
+        }
+
+        function renderHeadline(item) {
+            if (!item) {
+                return '';
+            }
+            const title = item.title ?? 'Headline';
+            const url = item.url;
+            if (url) {
+                return `<div><a href="${url}" target="_blank" rel="noopener noreferrer">${title}</a></div>`;
+            }
+            return `<div>${title}</div>`;
+        }
+
+        function renderRow(ticker, index) {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td>${index + 1}</td>
+                <td>${ticker.symbol}</td>
+                <td class="numeric">${formatPrice(ticker.current_price)}</td>
+                <td class="numeric">${formatPrice(ticker.entry_price)}</td>
+                <td class="numeric">${formatPrice(ticker.exit_price)}</td>
+                <td class="numeric">${formatPrice(ticker.stop_loss)}</td>
+                <td class="numeric">${formatNumber(ticker.composite_score, 2)} (${formatNumber(ticker.sentiment_score, 2)})</td>
+                <td class="headlines">${(ticker.headlines || []).map(renderHeadline).join('') || 'N/A'}</td>
+                <td class="reasons">${(ticker.reasons || []).map(r => `<div>${r}</div>`).join('') || 'N/A'}</td>
+            `;
+            return row;
+        }
+
+        async function fetchData() {
+            const statusBar = document.getElementById('status-bar');
+            statusBar.textContent = 'Loading latest data...';
+            metaDiv.textContent = 'Loading...';
+            tableBody.innerHTML = '';
+            try {
+                statusBar.textContent = 'Fetching and analyzing tickers...';
+                const response = await fetch('/api/v1/top-momentum?limit=10');
+                const data = await response.json();
+                renderMeta(data.metadata);
+                if (!data.tickers || !data.tickers.length) {
+                    const emptyRow = document.createElement('tr');
+                    emptyRow.innerHTML = `<td colspan="9">No tickers met the criteria during the last scan.</td>`;
+                    tableBody.appendChild(emptyRow);
+                    statusBar.textContent = 'No tickers met the criteria.';
+                    return;
+                }
+                statusBar.textContent = `Found ${data.tickers.length} momentum candidates. Rendering table...`;
+                data.tickers.forEach((ticker, index) => {
+                    tableBody.appendChild(renderRow(ticker, index));
+                });
+                statusBar.textContent = 'Analysis complete.';
+            } catch (error) {
+                metaDiv.textContent = 'Failed to load data. Please check the API service.';
+                statusBar.textContent = 'Error fetching data.';
+                console.error('Failed to fetch momentum data', error);
+            }
+        }
+
+        fetchData();
+        setInterval(fetchData, 3600000);
+    </script>
+</body>
+</html>

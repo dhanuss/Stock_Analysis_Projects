@@ -1,0 +1,9 @@
+fastapi
+google-generativeai
+pandas
+numpy
+vaderSentiment
+apscheduler
+redis
+uvicorn
+yfinance
